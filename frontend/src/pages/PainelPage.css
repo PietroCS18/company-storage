@@ -1,0 +1,572 @@
+/* --- Estilos da pagina principal pos-login (src/pages/PainelPage.css) --- */
+.wire-page {
+  width: 100%;
+  min-height: 100vh;
+  background: #d9d9d9;
+  color: #111827;
+  font-family: system-ui, -apple-system, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Barra superior laranja */
+.wire-topbar {
+  background: #f5821f;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.wire-search-box {
+  flex: 1;
+  max-width: 460px;
+}
+
+.wire-search-input {
+  width: 100%;
+  padding: 9px 14px;
+  border: none;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #111827;
+  font-size: 14px;
+}
+
+.wire-search-input::placeholder {
+  color: #6b7280;
+  font-style: italic;
+}
+
+.wire-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.wire-btn-novo {
+  background: #ffffff;
+  color: #f5821f;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wire-btn-novo:hover {
+  background: #fff7ed;
+}
+
+.wire-btn-menu {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px;
+}
+
+.wire-btn-menu span {
+  display: block;
+  width: 26px;
+  height: 3px;
+  background: #ffffff;
+  border-radius: 2px;
+}
+
+.wire-btn-menu-escuro span {
+  background: #f5821f;
+}
+
+/* Feedback */
+.wire-feedback-bar {
+  padding: 10px 18px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wire-alerta {
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wire-erro {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.wire-info {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+
+.wire-aviso {
+  background: #fff7ed;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+}
+
+.wire-link-voltar {
+  background: #f5821f;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Área principal */
+.wire-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.25fr 1.15fr;
+  gap: 22px;
+  padding: 18px;
+  align-items: start;
+}
+
+/* Tabela esquerda */
+.wire-table-panel {
+  background: transparent;
+}
+
+.wire-table-scroll {
+  max-height: 76vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.wire-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  border: 1px solid #525252;
+}
+
+.wire-table th {
+  background: #ffffff;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  padding: 11px 12px;
+  border: 1px solid #525252;
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.wire-table td {
+  padding: 12px 12px;
+  border: 1px solid #737373;
+  text-align: center;
+  font-size: 13px;
+  color: #1f2937;
+  cursor: pointer;
+}
+
+.wire-td-item {
+  font-weight: 600;
+  text-align: left !important;
+}
+
+.wire-td-codigo {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.wire-table tbody tr:hover td {
+  background: #ffedd5;
+}
+
+.wire-table tbody tr.wire-row-ativa td {
+  background: #f79646;
+  color: #111827;
+  font-weight: 600;
+}
+
+.wire-td-vazio {
+  padding: 24px !important;
+  color: #6b7280 !important;
+  cursor: default !important;
+}
+
+/* Card de detalhes direita ampliado */
+.wire-detail-panel {
+  display: flex;
+  justify-content: stretch;
+}
+
+.wire-detail-card {
+  width: 100%;
+  max-width: 100%;
+  min-height: 460px;
+  background: #e5e5e5;
+  border-radius: 18px;
+  padding: 28px 28px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.wire-item-thumb {
+  width: 176px;
+  height: 176px;
+  background: #09090b;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px;
+  gap: 6px;
+}
+
+.wire-item-thumb span {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.wire-item-thumb strong {
+  font-size: 15px;
+  line-height: 1.25;
+  letter-spacing: 0.4px;
+}
+
+.wire-specs {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.wire-spec-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px dotted #9ca3af;
+  padding-bottom: 4px;
+}
+
+.wire-spec-row dt {
+  color: #1f2937;
+  font-weight: 500;
+}
+
+.wire-spec-row dd {
+  color: #111827;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* --- Acoes do card de detalhes (proporcionais e alinhadas) --- */
+.wire-detail-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.2fr 0.85fr 1.15fr;
+  gap: 12px;
+  margin-top: 6px;
+  align-items: stretch;
+}
+
+.wire-btn-movimentar,
+.wire-btn-editar,
+.wire-btn-apagar {
+  height: 42px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+}
+
+.wire-btn-movimentar:active,
+.wire-btn-editar:active,
+.wire-btn-apagar:active {
+  transform: translateY(1px);
+}
+
+/* Botao primario de operacao (Movimentar) */
+.wire-btn-movimentar {
+  background: #ea580c;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(234, 88, 12, 0.25);
+}
+
+.wire-btn-movimentar:hover {
+  background: #c2410c;
+  box-shadow: 0 4px 10px rgba(194, 65, 12, 0.3);
+}
+
+/* Botao secundario neutro (Editar) */
+.wire-btn-editar {
+  background: #334155;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+}
+
+.wire-btn-editar:hover {
+  background: #1e293b;
+}
+
+/* Botao destrutivo (Apagar) */
+.wire-btn-apagar {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.22);
+}
+
+.wire-btn-apagar:hover {
+  background: #b91c1c;
+  box-shadow: 0 4px 10px rgba(185, 28, 28, 0.28);
+}
+
+@media (max-width: 520px) {
+  .wire-detail-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Menu retrátil PAINEL DE CONTROLE */
+.wire-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.28);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 40;
+}
+
+.wire-drawer {
+  width: 310px;
+  max-width: 90vw;
+  height: 100%;
+  background: #c7c7c7;
+  border-left: 2px solid #9ca3af;
+  border-top-left-radius: 20px;
+  border-bottom-left-radius: 20px;
+  padding: 16px 22px 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.wire-drawer-top {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.wire-drawer-titulo {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+  margin: 8px 0 18px;
+  letter-spacing: 0.4px;
+}
+
+.wire-drawer-lista {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wire-drawer-item {
+  width: 100%;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-align: center;
+}
+
+.wire-drawer-item:hover,
+.wire-drawer-item.ativo {
+  background: #fff7ed;
+  border-color: #f5821f;
+  color: #c2410c;
+}
+
+.wire-drawer-item.sair {
+  margin-top: 10px;
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+  font-weight: 600;
+}
+
+/* Modal de Cadastro / Edição */
+.wire-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+
+.wire-modal {
+  width: 100%;
+  max-width: 540px;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 22px 24px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.3);
+  border-top: 4px solid #f5821f;
+}
+
+.wire-modal h3 {
+  font-size: 18px;
+  margin-bottom: 16px;
+  color: #111827;
+}
+
+.wire-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wire-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.wire-modal-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.wire-modal-form input {
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.wire-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.wire-btn-cancelar {
+  background: #e5e7eb;
+  color: #1f2937;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wire-btn-salvar {
+  background: #f5821f;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 860px) {
+  .wire-main {
+    grid-template-columns: 1fr;
+  }
+
+  .wire-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- Modal de confirmacao de exclusao --- */
+.wire-modal-confirmar {
+  max-width: 460px;
+}
+
+.wire-confirm-aviso {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #374151;
+  margin-bottom: 14px;
+}
+
+.wire-confirm-resumo {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #f5821f;
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: #111827;
+}
+
+.wire-btn-confirmar-apagar {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wire-btn-confirmar-apagar:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.wire-btn-confirmar-apagar:disabled,
+.wire-btn-cancelar:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+/* --- Fim src/pages/PainelPage.css --- */
