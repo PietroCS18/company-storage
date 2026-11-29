@@ -5,6 +5,8 @@ require('dotenv').config();
 
 const authRoutes = require('./routes/auth.routes');
 const itensRoutes = require('./routes/itens.routes');
+const movimentacoesRoutes = require('./routes/movimentacoes.routes');
+const categoriasRoutes = require('./routes/categorias.routes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -18,6 +20,8 @@ app.get('/ping', (req, res) => {
 
 app.use('/api', authRoutes);
 app.use('/api/itens', itensRoutes);
+app.use('/api/movimentacoes', movimentacoesRoutes);
+app.use('/api/categorias', categoriasRoutes);
 
 app.listen(PORT, () => {
   console.log(`Servidor rodando em http://localhost:${PORT}`);

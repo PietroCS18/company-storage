@@ -1,6 +1,7 @@
 // --- Controller CRUD de itens (controllers/itens.controller.js) ---
 const { pool, resolverIdUsuario, registrarLog } = require('../config/db');
 
+// Consulta itens ativos com categoria e saldo calculado na tabela movimentacao
 async function listarItens(req, res) {
   const busca = typeof req.query.busca === 'string' ? req.query.busca.trim() : '';
 
@@ -9,6 +10,7 @@ async function listarItens(req, res) {
       SELECT
         i.id_item,
         i.id_categoria,
+        c.nome AS categoria_nome,
         i.codigo,
         i.nome,
         i.descricao,
@@ -17,16 +19,23 @@ async function listarItens(req, res) {
         i.estoque_maximo,
         i.ativo,
         i.data_cadastro,
-        COALESCE(v.saldo_atual, 0) AS saldo_atual
+        COALESCE(m.saldo_atual, 0) AS saldo_atual
       FROM item i
-      LEFT JOIN vw_saldo_estoque v ON v.id_item = i.id_item
+      LEFT JOIN categoria c ON c.id_categoria = i.id_categoria
+      LEFT JOIN (
+        SELECT
+          id_item,
+          SUM(CASE WHEN tipo_movimentacao = 'ENTRADA' THEN quantidade ELSE -quantidade END) AS saldo_atual
+        FROM movimentacao
+        GROUP BY id_item
+      ) m ON m.id_item = i.id_item
       WHERE i.ativo = TRUE
     `;
     const params = [];
 
     if (busca) {
-      sql += ` AND (i.codigo LIKE ? OR i.nome LIKE ? OR i.descricao LIKE ?)`;
-      params.push(`%${busca}%`, `%${busca}%`, `%${busca}%`);
+      sql += ` AND (i.codigo LIKE ? OR i.nome LIKE ? OR i.descricao LIKE ? OR c.nome LIKE ?)`;
+      params.push(`%${busca}%`, `%${busca}%`, `%${busca}%`, `%${busca}%`);
     }
 
     sql += ` ORDER BY i.id_item ASC`;
@@ -39,6 +48,7 @@ async function listarItens(req, res) {
   }
 }
 
+// Busca item específico por ID com categoria e saldo atual
 async function buscarItemPorId(req, res) {
   const idItem = Number(req.params.id);
   if (!Number.isInteger(idItem) || idItem <= 0) {
@@ -51,6 +61,7 @@ async function buscarItemPorId(req, res) {
       SELECT
         i.id_item,
         i.id_categoria,
+        c.nome AS categoria_nome,
         i.codigo,
         i.nome,
         i.descricao,
@@ -59,13 +70,21 @@ async function buscarItemPorId(req, res) {
         i.estoque_maximo,
         i.ativo,
         i.data_cadastro,
-        COALESCE(v.saldo_atual, 0) AS saldo_atual
+        COALESCE(m.saldo_atual, 0) AS saldo_atual
       FROM item i
-      LEFT JOIN vw_saldo_estoque v ON v.id_item = i.id_item
+      LEFT JOIN categoria c ON c.id_categoria = i.id_categoria
+      LEFT JOIN (
+        SELECT
+          id_item,
+          SUM(CASE WHEN tipo_movimentacao = 'ENTRADA' THEN quantidade ELSE -quantidade END) AS saldo_atual
+        FROM movimentacao
+        WHERE id_item = ?
+        GROUP BY id_item
+      ) m ON m.id_item = i.id_item
       WHERE i.id_item = ?
       LIMIT 1
       `,
-      [idItem]
+      [idItem, idItem]
     );
 
     if (!rows[0]) {
@@ -79,6 +98,7 @@ async function buscarItemPorId(req, res) {
   }
 }
 
+// Cadastra novo item ou reativa item inativo com o mesmo código
 async function criarItem(req, res) {
   const {
     id_categoria,
@@ -125,10 +145,83 @@ async function criarItem(req, res) {
     return res.status(400).json({ erro: 'estoque_maximo deve ser maior ou igual ao estoque_minimo.' });
   }
 
+  const codigoLimpo = codigo.trim();
+  const nomeLimpo = nome.trim();
+  const unidadeLimpa = unidade_medida.trim();
   const descricaoLimpa =
     typeof descricao === 'string' && descricao.trim() ? descricao.trim() : null;
 
   try {
+    const [existenteRows] = await pool.query(
+      `SELECT id_item, ativo FROM item WHERE LOWER(codigo) = LOWER(?) LIMIT 1`,
+      [codigoLimpo]
+    );
+
+    if (existenteRows[0]) {
+      if (existenteRows[0].ativo) {
+        return res.status(409).json({ erro: 'Já existe um item cadastrado com este código.' });
+      }
+
+      const idReativado = existenteRows[0].id_item;
+      await pool.query(
+        `
+        UPDATE item
+        SET
+          id_categoria = ?,
+          codigo = ?,
+          nome = ?,
+          descricao = ?,
+          unidade_medida = ?,
+          estoque_minimo = ?,
+          estoque_maximo = ?,
+          ativo = TRUE
+        WHERE id_item = ?
+        `,
+        [
+          idCategoriaNum,
+          codigoLimpo,
+          nomeLimpo,
+          descricaoLimpa,
+          unidadeLimpa,
+          minVal,
+          maxVal,
+          idReativado
+        ]
+      );
+
+      await registrarLog(
+        resolverIdUsuario(req),
+        'REATIVAR_ITEM',
+        `Item reativado: ID ${idReativado} (${codigoLimpo} - ${nomeLimpo})`
+      );
+
+      const [reativado] = await pool.query(
+        `
+        SELECT
+          i.*,
+          c.nome AS categoria_nome,
+          COALESCE(m.saldo_atual, 0) AS saldo_atual
+        FROM item i
+        LEFT JOIN categoria c ON c.id_categoria = i.id_categoria
+        LEFT JOIN (
+          SELECT
+            id_item,
+            SUM(CASE WHEN tipo_movimentacao = 'ENTRADA' THEN quantidade ELSE -quantidade END) AS saldo_atual
+          FROM movimentacao
+          WHERE id_item = ?
+          GROUP BY id_item
+        ) m ON m.id_item = i.id_item
+        WHERE i.id_item = ?
+        `,
+        [idReativado, idReativado]
+      );
+
+      return res.status(201).json({
+        mensagem: 'Item reativado com sucesso.',
+        item: reativado[0]
+      });
+    }
+
     const [result] = await pool.query(
       `
       INSERT INTO item
@@ -137,10 +230,10 @@ async function criarItem(req, res) {
       `,
       [
         idCategoriaNum,
-        codigo.trim(),
-        nome.trim(),
+        codigoLimpo,
+        nomeLimpo,
         descricaoLimpa,
-        unidade_medida.trim(),
+        unidadeLimpa,
         minVal,
         maxVal
       ]
@@ -150,10 +243,22 @@ async function criarItem(req, res) {
     await registrarLog(
       resolverIdUsuario(req),
       'CRIAR_ITEM',
-      `Item criado: ID ${idCriado} (${codigo.trim()} - ${nome.trim()})`
+      `Item criado: ID ${idCriado} (${codigoLimpo} - ${nomeLimpo})`
     );
 
-    const [criado] = await pool.query(`SELECT * FROM item WHERE id_item = ?`, [idCriado]);
+    const [criado] = await pool.query(
+      `
+      SELECT
+        i.*,
+        c.nome AS categoria_nome,
+        0 AS saldo_atual
+      FROM item i
+      LEFT JOIN categoria c ON c.id_categoria = i.id_categoria
+      WHERE i.id_item = ?
+      `,
+      [idCriado]
+    );
+
     return res.status(201).json({
       mensagem: 'Item cadastrado com sucesso.',
       item: criado[0]
@@ -170,6 +275,7 @@ async function criarItem(req, res) {
   }
 }
 
+// Atualiza dados do item preservando saldo calculado por movimentação
 async function atualizarItem(req, res) {
   const idItem = Number(req.params.id);
   if (!Number.isInteger(idItem) || idItem <= 0) {
@@ -245,7 +351,27 @@ async function atualizarItem(req, res) {
       `Item atualizado: ID ${idItem} (${codigo} - ${nome})`
     );
 
-    const [atualizado] = await pool.query(`SELECT * FROM item WHERE id_item = ?`, [idItem]);
+    const [atualizado] = await pool.query(
+      `
+      SELECT
+        i.*,
+        c.nome AS categoria_nome,
+        COALESCE(m.saldo_atual, 0) AS saldo_atual
+      FROM item i
+      LEFT JOIN categoria c ON c.id_categoria = i.id_categoria
+      LEFT JOIN (
+        SELECT
+          id_item,
+          SUM(CASE WHEN tipo_movimentacao = 'ENTRADA' THEN quantidade ELSE -quantidade END) AS saldo_atual
+        FROM movimentacao
+        WHERE id_item = ?
+        GROUP BY id_item
+      ) m ON m.id_item = i.id_item
+      WHERE i.id_item = ?
+      `,
+      [idItem, idItem]
+    );
+
     return res.json({
       mensagem: 'Item atualizado com sucesso.',
       item: atualizado[0]
@@ -262,6 +388,7 @@ async function atualizarItem(req, res) {
   }
 }
 
+// Desativa o item via soft delete e registra log
 async function removerItem(req, res) {
   const idItem = Number(req.params.id);
   if (!Number.isInteger(idItem) || idItem <= 0) {
@@ -269,9 +396,10 @@ async function removerItem(req, res) {
   }
 
   try {
-    const [rows] = await pool.query(`SELECT id_item, codigo, nome, ativo FROM item WHERE id_item = ? LIMIT 1`, [
-      idItem
-    ]);
+    const [rows] = await pool.query(
+      `SELECT id_item, codigo, nome, ativo FROM item WHERE id_item = ? LIMIT 1`,
+      [idItem]
+    );
     const itemEncontrado = rows[0];
 
     if (!itemEncontrado) {

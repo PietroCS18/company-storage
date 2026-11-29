@@ -4,16 +4,87 @@ import { useNavigate } from 'react-router-dom';
 import './PainelPage.css';
 
 const API_ITENS = 'http://localhost:3000/api/itens';
+const API_CATEGORIAS = 'http://localhost:3000/api/categorias';
+const API_MOVIMENTACOES = 'http://localhost:3000/api/movimentacoes';
+
+const UNIDADES_MEDIDA = [
+  { valor: 'UN', label: 'UN (Unidade)' },
+  { valor: 'CX', label: 'CX (Caixa)' },
+  { valor: 'KG', label: 'KG (Quilograma)' },
+  { valor: 'M', label: 'M (Metro)' },
+  { valor: 'M²', label: 'M² (Metros Quadrados)' },
+  { valor: 'M³', label: 'M³ (Metros Cúbicos)' },
+  { valor: 'L', label: 'L (Litro)' },
+  { valor: 'PCT', label: 'PCT (Pacote)' },
+  { valor: 'SC', label: 'SC (Saco)' },
+];
 
 const FORM_INICIAL = {
-  id_categoria: '1',
+  id_categoria: '',
   codigo: '',
   nome: '',
   descricao: '',
-  unidade_medida: 'un',
+  unidade_medida: 'UN',
   estoque_minimo: '0',
   estoque_maximo: '0',
 };
+
+const MOVIMENTACAO_INICIAL = {
+  tipo_movimentacao: 'ENTRADA',
+  motivo: 'COMPRA',
+  quantidade: '',
+  observacao: '',
+  tipo_cliente: '',
+  cliente_nome_razao: '',
+  cliente_documento: '',
+  cliente_email: '',
+  cliente_telefone: '',
+};
+
+// Aplica máscara e limite de dígitos para CPF (11) ou CNPJ (14)
+function formatarDocumentoCliente(valor, tipoCliente) {
+  const digitos = String(valor || '').replace(/\D/g, '');
+
+  if (tipoCliente === 'PJ') {
+    const cnpj = digitos.slice(0, 14);
+    return cnpj
+      .replace(/^(\d{2})(\d)/, '$1.$2')
+      .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1/$2')
+      .replace(/(\d{4})(\d)/, '$1-$2');
+  }
+
+  const cpf = digitos.slice(0, 11);
+  return cpf
+    .replace(/^(\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1-$2');
+}
+
+// Aplica máscara e limite de dígitos para telefone ((XX) XXXXX-XXXX ou (XX) XXXX-XXXX)
+function formatarTelefone(valor) {
+  const tel = String(valor || '').replace(/\D/g, '').slice(0, 11);
+  if (!tel) return '';
+  if (tel.length <= 2) return `(${tel}`;
+  if (tel.length <= 6) return `(${tel.slice(0, 2)}) ${tel.slice(2)}`;
+  if (tel.length <= 10) {
+    return `(${tel.slice(0, 2)}) ${tel.slice(2, 6)}-${tel.slice(6)}`;
+  }
+  return `(${tel.slice(0, 2)}) ${tel.slice(2, 7)}-${tel.slice(7)}`;
+}
+
+function normalizarUnidadeValor(valor) {
+  const limpa = String(valor || 'UN').trim().toUpperCase();
+  if (limpa === 'M3') return 'M³';
+  if (limpa === 'M2') return 'M²';
+  return limpa;
+}
+
+function formatarUnidadeExibicao(valor) {
+  const normalizada = normalizarUnidadeValor(valor);
+  const encontrada = UNIDADES_MEDIDA.find((un) => un.valor === normalizada);
+  return encontrada ? encontrada.label : normalizada;
+}
 
 function formatarDataHora(valor) {
   if (!valor) return '—';
@@ -49,6 +120,7 @@ export default function PainelPage() {
   });
 
   const [itens, setItens] = useState([]);
+  const [categorias, setCategorias] = useState([]);
   const [itemSelecionadoId, setItemSelecionadoId] = useState(null);
   const [busca, setBusca] = useState('');
   const [carregando, setCarregando] = useState(true);
@@ -61,6 +133,10 @@ export default function PainelPage() {
   const [idEditando, setIdEditando] = useState(null);
   const [form, setForm] = useState(FORM_INICIAL);
 
+  const [itemMovimentando, setItemMovimentando] = useState(null);
+  const [formMov, setFormMov] = useState(MOVIMENTACAO_INICIAL);
+  const [salvandoMov, setSalvandoMov] = useState(false);
+
   const [itemParaApagar, setItemParaApagar] = useState(null);
   const [apagando, setApagando] = useState(false);
 
@@ -72,6 +148,18 @@ export default function PainelPage() {
       navigate('/login', { replace: true });
     }
   }, [usuario, navigate]);
+
+  const carregarCategorias = useCallback(async () => {
+    try {
+      const resposta = await fetch(API_CATEGORIAS);
+      const dados = await resposta.json();
+      if (resposta.ok && Array.isArray(dados)) {
+        setCategorias(dados);
+      }
+    } catch {
+      // Falha silenciosa para não bloquear a tela principal de itens
+    }
+  }, []);
 
   const carregarItens = useCallback(async (termoBusca = '') => {
     setCarregando(true);
@@ -107,9 +195,10 @@ export default function PainelPage() {
 
   useEffect(() => {
     if (usuario) {
+      carregarCategorias();
       carregarItens(busca);
     }
-  }, [usuario, busca, carregarItens]);
+  }, [usuario, busca, carregarCategorias, carregarItens]);
 
   function handleLogout() {
     sessionStorage.removeItem('usuarioLogado');
@@ -120,7 +209,10 @@ export default function PainelPage() {
     setErro('');
     setMensagem('');
     setIdEditando(null);
-    setForm(FORM_INICIAL);
+    setForm({
+      ...FORM_INICIAL,
+      id_categoria: categorias[0] ? String(categorias[0].id_categoria) : '',
+    });
     setModalAberto(true);
   }
 
@@ -129,11 +221,11 @@ export default function PainelPage() {
     setMensagem('');
     setIdEditando(item.id_item);
     setForm({
-      id_categoria: String(item.id_categoria ?? '1'),
+      id_categoria: item.id_categoria ? String(item.id_categoria) : '',
       codigo: item.codigo ?? '',
       nome: item.nome ?? '',
       descricao: item.descricao ?? '',
-      unidade_medida: item.unidade_medida ?? 'un',
+      unidade_medida: normalizarUnidadeValor(item.unidade_medida),
       estoque_minimo: String(item.estoque_minimo ?? '0'),
       estoque_maximo: String(item.estoque_maximo ?? '0'),
     });
@@ -162,7 +254,7 @@ export default function PainelPage() {
       codigo: form.codigo.trim(),
       nome: form.nome.trim(),
       descricao: form.descricao.trim() || null,
-      unidade_medida: form.unidade_medida.trim(),
+      unidade_medida: normalizarUnidadeValor(form.unidade_medida),
       estoque_minimo: Number(form.estoque_minimo),
       estoque_maximo: Number(form.estoque_maximo),
       id_usuario: usuario?.id_usuario ?? null,
@@ -174,7 +266,10 @@ export default function PainelPage() {
 
       const resposta = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': String(usuario?.id_usuario ?? ''),
+        },
         body: JSON.stringify(payload),
       });
 
@@ -195,6 +290,114 @@ export default function PainelPage() {
       setErro('Erro de conexão ao salvar o item.');
     } finally {
       setSalvando(false);
+    }
+  }
+
+  function abrirModalMovimentacao(item) {
+    if (!item) return;
+    setErro('');
+    setMensagem('');
+    setItemMovimentando(item);
+    setFormMov(MOVIMENTACAO_INICIAL);
+  }
+
+  function fecharModalMovimentacao() {
+    if (salvandoMov) return;
+    setItemMovimentando(null);
+    setFormMov(MOVIMENTACAO_INICIAL);
+  }
+
+  // Atualiza campos da movimentação aplicando formatação e limite em CPF/CNPJ e telefone
+  function handleChangeMov(e) {
+    const { name, value } = e.target;
+    setFormMov((prev) => {
+      const atualizado = { ...prev, [name]: value };
+
+      if (name === 'tipo_movimentacao' && value === 'ENTRADA') {
+        atualizado.tipo_cliente = '';
+        atualizado.cliente_nome_razao = '';
+        atualizado.cliente_documento = '';
+        atualizado.cliente_email = '';
+        atualizado.cliente_telefone = '';
+      }
+
+      if (name === 'tipo_cliente') {
+        atualizado.cliente_documento = value
+          ? formatarDocumentoCliente(prev.cliente_documento, value)
+          : '';
+      }
+
+      if (name === 'cliente_documento') {
+        atualizado.cliente_documento = formatarDocumentoCliente(value, prev.tipo_cliente);
+      }
+
+      if (name === 'cliente_telefone') {
+        atualizado.cliente_telefone = formatarTelefone(value);
+      }
+
+      return atualizado;
+    });
+  }
+
+  async function handleSalvarMovimentacao(e) {
+    e.preventDefault();
+    if (!itemMovimentando) return;
+
+    setErro('');
+    setMensagem('');
+    setSalvandoMov(true);
+
+    const exigirCliente =
+      formMov.tipo_movimentacao === 'SAIDA' && Boolean(formMov.tipo_cliente);
+
+    const payload = {
+      id_item: itemMovimentando.id_item,
+      tipo_movimentacao: formMov.tipo_movimentacao,
+      motivo: formMov.motivo,
+      quantidade: Number(formMov.quantidade),
+      observacao: formMov.observacao.trim() || null,
+      ...(exigirCliente
+        ? {
+            tipo_cliente: formMov.tipo_cliente,
+            cliente_nome_razao: formMov.cliente_nome_razao.trim(),
+            cliente_documento: formMov.cliente_documento.trim(),
+            cliente_email: formMov.cliente_email.trim(),
+            cliente_telefone: formMov.cliente_telefone.trim(),
+          }
+        : {}),
+    };
+
+    try {
+      const resposta = await fetch(API_MOVIMENTACOES, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': String(usuario?.id_usuario ?? ''),
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        setErro(dados.erro || dados.error || 'Não foi possível registrar a movimentação.');
+        return;
+      }
+
+      const resumoSaldo =
+        dados.saldo_atual !== undefined ? ` Saldo atual: ${dados.saldo_atual}.` : '';
+      const alertaTexto = dados.alerta ? ` (${dados.alerta})` : '';
+
+      setMensagem(
+        `${dados.message || dados.mensagem || 'Movimentação registrada com sucesso.'}${resumoSaldo}${alertaTexto}`
+      );
+      setItemMovimentando(null);
+      setFormMov(MOVIMENTACAO_INICIAL);
+      await carregarItens(busca);
+    } catch {
+      setErro('Erro de conexão ao registrar a movimentação.');
+    } finally {
+      setSalvandoMov(false);
     }
   }
 
@@ -242,14 +445,6 @@ export default function PainelPage() {
     }
   }
 
-  function handleMovimentarClick(item) {
-    if (!item) return;
-    setErro('');
-    setMensagem(
-      `Seleção atual: ${item.codigo} (${item.nome}). A rota de movimentação de estoque será implementada na próxima etapa.`
-    );
-  }
-
   function selecionarOpcaoMenu(opcao) {
     setSecaoAtiva(opcao);
     setMenuAberto(false);
@@ -264,7 +459,6 @@ export default function PainelPage() {
     itens.find((item) => item.id_item === itemSelecionadoId) || null;
 
   const opcoesMenu = [
-    'CONFIGURAÇÕES',
     'DASHBOARD',
     'NOVO USUÁRIO',
     'ALERTAS',
@@ -272,9 +466,12 @@ export default function PainelPage() {
     'AJUDA',
   ];
 
+  const valorUnidadeAtual = normalizarUnidadeValor(form.unidade_medida);
+  const unidadeCustomizada =
+    valorUnidadeAtual && !UNIDADES_MEDIDA.some((un) => un.valor === valorUnidadeAtual);
+
   return (
     <div className="wire-page">
-      {/* Barra superior laranja conforme wireframe */}
       <header className="wire-topbar">
         <div className="wire-search-box">
           <input
@@ -332,7 +529,6 @@ export default function PainelPage() {
         </div>
       )}
 
-      {/* Área principal dividida em Tabela (esquerda) e Detalhes (direita) */}
       <main className="wire-main">
         <section className="wire-table-panel" aria-label="Lista de itens">
           <div className="wire-table-scroll">
@@ -373,7 +569,7 @@ export default function PainelPage() {
                         <td className="wire-td-codigo">{item.codigo}</td>
                         <td>{formatarDataHora(item.data_cadastro)}</td>
                         <td>
-                          {qtd} {String(item.unidade_medida || 'UN').toUpperCase()}
+                          {qtd} {normalizarUnidadeValor(item.unidade_medida)}
                         </td>
                       </tr>
                     );
@@ -402,10 +598,14 @@ export default function PainelPage() {
                   <dd>{itemSelecionado.codigo}</dd>
                 </div>
                 <div className="wire-spec-row">
+                  <dt>Categoria:</dt>
+                  <dd>{itemSelecionado.categoria_nome || `#${itemSelecionado.id_categoria}`}</dd>
+                </div>
+                <div className="wire-spec-row">
                   <dt>Quantidade em estoque:</dt>
                   <dd>
                     {Number(itemSelecionado.saldo_atual ?? 0)}{' '}
-                    {String(itemSelecionado.unidade_medida || 'UN').toUpperCase()}
+                    {formatarUnidadeExibicao(itemSelecionado.unidade_medida)}
                   </dd>
                 </div>
                 <div className="wire-spec-row">
@@ -429,7 +629,7 @@ export default function PainelPage() {
                 <button
                   type="button"
                   className="wire-btn-movimentar"
-                  onClick={() => handleMovimentarClick(itemSelecionado)}
+                  onClick={() => abrirModalMovimentacao(itemSelecionado)}
                 >
                   Movimentar
                 </button>
@@ -457,7 +657,6 @@ export default function PainelPage() {
         </aside>
       </main>
 
-      {/* Menu hambúrguer retrátil "PAINEL DE CONTROLE" */}
       {menuAberto && (
         <div
           className="wire-drawer-backdrop"
@@ -511,7 +710,6 @@ export default function PainelPage() {
         </div>
       )}
 
-      {/* Modal para Cadastrar / Editar Item */}
       {modalAberto && (
         <div className="wire-modal-backdrop" onClick={fecharModal}>
           <div className="wire-modal" onClick={(e) => e.stopPropagation()}>
@@ -544,27 +742,39 @@ export default function PainelPage() {
                 </label>
 
                 <label>
-                  ID Categoria *
-                  <input
-                    type="number"
+                  Categoria *
+                  <select
                     name="id_categoria"
-                    min="1"
                     value={form.id_categoria}
                     onChange={handleChangeForm}
                     required
-                  />
+                  >
+                    <option value="">Selecione uma categoria</option>
+                    {categorias.map((cat) => (
+                      <option key={cat.id_categoria} value={cat.id_categoria}>
+                        {cat.nome}
+                      </option>
+                    ))}
+                  </select>
                 </label>
 
                 <label>
                   Unidade de Medida *
-                  <input
-                    type="text"
+                  <select
                     name="unidade_medida"
-                    placeholder="Ex.: UN, KG, M3, SC"
-                    value={form.unidade_medida}
+                    value={valorUnidadeAtual}
                     onChange={handleChangeForm}
                     required
-                  />
+                  >
+                    {UNIDADES_MEDIDA.map((un) => (
+                      <option key={un.valor} value={un.valor}>
+                        {un.label}
+                      </option>
+                    ))}
+                    {unidadeCustomizada && (
+                      <option value={valorUnidadeAtual}>{valorUnidadeAtual}</option>
+                    )}
+                  </select>
                 </label>
 
                 <label>
@@ -624,7 +834,173 @@ export default function PainelPage() {
         </div>
       )}
 
-      {/* Modal de Confirmação para Apagar Item */}
+      {itemMovimentando && (
+        <div className="wire-modal-backdrop" onClick={fecharModalMovimentacao}>
+          <div className="wire-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>
+              Movimentar Estoque — {itemMovimentando.codigo} ({itemMovimentando.nome})
+            </h3>
+
+            <p className="wire-confirm-aviso">
+              Saldo atual:{' '}
+              <strong>
+                {Number(itemMovimentando.saldo_atual ?? 0)}{' '}
+                {normalizarUnidadeValor(itemMovimentando.unidade_medida)}
+              </strong>
+            </p>
+
+            <form onSubmit={handleSalvarMovimentacao} className="wire-modal-form">
+              <div className="wire-form-grid">
+                <label>
+                  Tipo de Movimentação *
+                  <select
+                    name="tipo_movimentacao"
+                    value={formMov.tipo_movimentacao}
+                    onChange={handleChangeMov}
+                    required
+                  >
+                    <option value="ENTRADA">ENTRADA</option>
+                    <option value="SAIDA">SAIDA</option>
+                  </select>
+                </label>
+
+                <label>
+                  Motivo *
+                  <select
+                    name="motivo"
+                    value={formMov.motivo}
+                    onChange={handleChangeMov}
+                    required
+                  >
+                    <option value="COMPRA">COMPRA</option>
+                    <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+                    <option value="TROCA">TROCA</option>
+                  </select>
+                </label>
+
+                <label>
+                  Quantidade *
+                  <input
+                    type="number"
+                    step="0.001"
+                    min="0.001"
+                    name="quantidade"
+                    placeholder="Ex.: 10"
+                    value={formMov.quantidade}
+                    onChange={handleChangeMov}
+                    required
+                  />
+                </label>
+
+                {formMov.tipo_movimentacao === 'SAIDA' && (
+                  <label>
+                    Tipo de Cliente (PF / PJ)
+                    <select
+                      name="tipo_cliente"
+                      value={formMov.tipo_cliente}
+                      onChange={handleChangeMov}
+                    >
+                      <option value="">Sem vínculo de cliente</option>
+                      <option value="PF">Pessoa Física (PF)</option>
+                      <option value="PJ">Pessoa Jurídica (PJ)</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              {formMov.tipo_movimentacao === 'SAIDA' && formMov.tipo_cliente && (
+                <div className="wire-form-grid">
+                  <label>
+                    {formMov.tipo_cliente === 'PJ' ? 'Razão Social *' : 'Nome Completo *'}
+                    <input
+                      type="text"
+                      name="cliente_nome_razao"
+                      value={formMov.cliente_nome_razao}
+                      onChange={handleChangeMov}
+                      required
+                    />
+                  </label>
+
+                  {/* Campo de documento com máscara e limite de CPF (11) ou CNPJ (14) */}
+                  <label>
+                    {formMov.tipo_cliente === 'PJ' ? 'CNPJ *' : 'CPF *'}
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      name="cliente_documento"
+                      maxLength={formMov.tipo_cliente === 'PJ' ? 18 : 14}
+                      placeholder={
+                        formMov.tipo_cliente === 'PJ'
+                          ? '00.000.000/0000-00'
+                          : '000.000.000-00'
+                      }
+                      value={formMov.cliente_documento}
+                      onChange={handleChangeMov}
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    E-mail *
+                    <input
+                      type="email"
+                      name="cliente_email"
+                      value={formMov.cliente_email}
+                      onChange={handleChangeMov}
+                      required
+                    />
+                  </label>
+
+                  {/* Campo de telefone com máscara e limite de 11 dígitos */}
+                  <label>
+                    Telefone *
+                    <input
+                      type="text"
+                      inputMode="tel"
+                      name="cliente_telefone"
+                      maxLength={15}
+                      placeholder="(00) 00000-0000"
+                      value={formMov.cliente_telefone}
+                      onChange={handleChangeMov}
+                      required
+                    />
+                  </label>
+                </div>
+              )}
+
+              <label className="wire-campo-desc">
+                Observação
+                <input
+                  type="text"
+                  name="observacao"
+                  placeholder="Opcional: nota, obra, referência..."
+                  value={formMov.observacao}
+                  onChange={handleChangeMov}
+                />
+              </label>
+
+              <div className="wire-modal-actions">
+                <button
+                  type="button"
+                  className="wire-btn-cancelar"
+                  onClick={fecharModalMovimentacao}
+                  disabled={salvandoMov}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="wire-btn-salvar"
+                  disabled={salvandoMov}
+                >
+                  {salvandoMov ? 'Registrando...' : 'Confirmar Movimentação'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {itemParaApagar && (
         <div className="wire-modal-backdrop" onClick={fecharModalApagar}>
           <div
@@ -652,7 +1028,7 @@ export default function PainelPage() {
               </div>
               <div>
                 <strong>Saldo atual:</strong> {Number(itemParaApagar.saldo_atual ?? 0)}{' '}
-                {String(itemParaApagar.unidade_medida || 'UN').toUpperCase()}
+                {normalizarUnidadeValor(itemParaApagar.unidade_medida)}
               </div>
             </div>
 
