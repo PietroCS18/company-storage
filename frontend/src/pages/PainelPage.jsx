@@ -6,6 +6,7 @@ import './PainelPage.css';
 const API_ITENS = 'http://localhost:3000/api/itens';
 const API_CATEGORIAS = 'http://localhost:3000/api/categorias';
 const API_MOVIMENTACOES = 'http://localhost:3000/api/movimentacoes';
+const TAMANHO_MAX_FOTO_BYTES = 2 * 1024 * 1024;
 
 const UNIDADES_MEDIDA = [
   { valor: 'UN', label: 'UN (Unidade)' },
@@ -24,6 +25,7 @@ const FORM_INICIAL = {
   codigo: '',
   nome: '',
   descricao: '',
+  imagem_url: '',
   unidade_medida: 'UN',
   estoque_minimo: '0',
   estoque_maximo: '0',
@@ -225,6 +227,7 @@ export default function PainelPage() {
       codigo: item.codigo ?? '',
       nome: item.nome ?? '',
       descricao: item.descricao ?? '',
+      imagem_url: item.imagem_url ?? '',
       unidade_medida: normalizarUnidadeValor(item.unidade_medida),
       estoque_minimo: String(item.estoque_minimo ?? '0'),
       estoque_maximo: String(item.estoque_maximo ?? '0'),
@@ -243,6 +246,37 @@ export default function PainelPage() {
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
+  // Lê foto opcional selecionada (JPG, PNG ou WebP até 2 MB)
+  function handleSelecionarFoto(e) {
+    const arquivo = e.target.files?.[0];
+    if (!arquivo) return;
+
+    if (!arquivo.type.startsWith('image/')) {
+      setErro('Selecione um arquivo de imagem válido (JPG, PNG ou WebP).');
+      e.target.value = '';
+      return;
+    }
+
+    if (arquivo.size > TAMANHO_MAX_FOTO_BYTES) {
+      setErro('A foto deve ter no máximo 2 MB (tamanho ideal: 800x800 px).');
+      e.target.value = '';
+      return;
+    }
+
+    setErro('');
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      if (typeof leitor.result === 'string') {
+        setForm((prev) => ({ ...prev, imagem_url: leitor.result }));
+      }
+    };
+    leitor.readAsDataURL(arquivo);
+  }
+
+  function handleRemoverFoto() {
+    setForm((prev) => ({ ...prev, imagem_url: '' }));
+  }
+
   async function handleSalvarItem(e) {
     e.preventDefault();
     setErro('');
@@ -254,6 +288,7 @@ export default function PainelPage() {
       codigo: form.codigo.trim(),
       nome: form.nome.trim(),
       descricao: form.descricao.trim() || null,
+      imagem_url: form.imagem_url.trim() || null,
       unidade_medida: normalizarUnidadeValor(form.unidade_medida),
       estoque_minimo: Number(form.estoque_minimo),
       estoque_maximo: Number(form.estoque_maximo),
@@ -583,9 +618,34 @@ export default function PainelPage() {
         <aside className="wire-detail-panel" aria-label="Detalhes do item selecionado">
           {itemSelecionado ? (
             <div className="wire-detail-card">
+              {/* Quadro quadrado (800x800 px ideal) ou estado padrao sem foto */}
               <div className="wire-item-thumb">
-                <span>//</span>
-                <strong>IMAGEM DO ITEM</strong>
+                {itemSelecionado.imagem_url ? (
+                  <img
+                    src={itemSelecionado.imagem_url}
+                    alt={`Foto de ${itemSelecionado.nome}`}
+                  />
+                ) : (
+                  <>
+                    <svg
+                      width="48"
+                      height="48"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#6b7280"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <polyline points="21 15 16 10 5 21" />
+                    </svg>
+                    <strong className="wire-item-thumb-sem-foto">Item sem foto</strong>
+                    <span className="wire-item-thumb-dica">Ideal: 800×800 px</span>
+                  </>
+                )}
               </div>
 
               <dl className="wire-specs">
@@ -811,6 +871,31 @@ export default function PainelPage() {
                   value={form.descricao}
                   onChange={handleChangeForm}
                 />
+              </label>
+
+              {/* Campo opcional de foto com recomendacao de dimensao 800x800 px */}
+              <label>
+                Foto do Item (Opcional)
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleSelecionarFoto}
+                />
+                <span className="wire-campo-dica">
+                  Tamanho ideal: 800 × 800 px (proporção quadrada 1:1, JPG/PNG/WebP até 2 MB).
+                </span>
+                {form.imagem_url && (
+                  <div className="wire-modal-foto-preview">
+                    <img src={form.imagem_url} alt="Pré-visualização do item" />
+                    <button
+                      type="button"
+                      className="wire-btn-remover-foto"
+                      onClick={handleRemoverFoto}
+                    >
+                      Remover foto
+                    </button>
+                  </div>
+                )}
               </label>
 
               <div className="wire-modal-actions">

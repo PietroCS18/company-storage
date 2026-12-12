@@ -1,6 +1,12 @@
 // --- Controller CRUD de itens (controllers/itens.controller.js) ---
 const { pool, resolverIdUsuario, registrarLog } = require('../config/db');
 
+function normalizarImagemUrl(valor) {
+  if (typeof valor !== 'string') return null;
+  const limpa = valor.trim();
+  return limpa ? limpa : null;
+}
+
 // Consulta itens ativos com categoria e saldo calculado na tabela movimentacao
 async function listarItens(req, res) {
   const busca = typeof req.query.busca === 'string' ? req.query.busca.trim() : '';
@@ -14,6 +20,7 @@ async function listarItens(req, res) {
         i.codigo,
         i.nome,
         i.descricao,
+        i.imagem_url,
         i.unidade_medida,
         i.estoque_minimo,
         i.estoque_maximo,
@@ -65,6 +72,7 @@ async function buscarItemPorId(req, res) {
         i.codigo,
         i.nome,
         i.descricao,
+        i.imagem_url,
         i.unidade_medida,
         i.estoque_minimo,
         i.estoque_maximo,
@@ -105,6 +113,7 @@ async function criarItem(req, res) {
     codigo,
     nome,
     descricao = null,
+    imagem_url = null,
     unidade_medida,
     estoque_minimo = 0,
     estoque_maximo = 0
@@ -150,6 +159,7 @@ async function criarItem(req, res) {
   const unidadeLimpa = unidade_medida.trim();
   const descricaoLimpa =
     typeof descricao === 'string' && descricao.trim() ? descricao.trim() : null;
+  const imagemLimpa = normalizarImagemUrl(imagem_url);
 
   try {
     const [existenteRows] = await pool.query(
@@ -171,6 +181,7 @@ async function criarItem(req, res) {
           codigo = ?,
           nome = ?,
           descricao = ?,
+          imagem_url = ?,
           unidade_medida = ?,
           estoque_minimo = ?,
           estoque_maximo = ?,
@@ -182,6 +193,7 @@ async function criarItem(req, res) {
           codigoLimpo,
           nomeLimpo,
           descricaoLimpa,
+          imagemLimpa,
           unidadeLimpa,
           minVal,
           maxVal,
@@ -225,14 +237,15 @@ async function criarItem(req, res) {
     const [result] = await pool.query(
       `
       INSERT INTO item
-        (id_categoria, codigo, nome, descricao, unidade_medida, estoque_minimo, estoque_maximo, ativo)
-      VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)
+        (id_categoria, codigo, nome, descricao, imagem_url, unidade_medida, estoque_minimo, estoque_maximo, ativo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)
       `,
       [
         idCategoriaNum,
         codigoLimpo,
         nomeLimpo,
         descricaoLimpa,
+        imagemLimpa,
         unidadeLimpa,
         minVal,
         maxVal
@@ -300,6 +313,10 @@ async function atualizarItem(req, res) {
             ? req.body.descricao.trim()
             : null)
         : atual.descricao;
+    const imagemUrl =
+      req.body.imagem_url !== undefined
+        ? normalizarImagemUrl(req.body.imagem_url)
+        : atual.imagem_url;
     const unidadeMedida =
       req.body.unidade_medida !== undefined ? String(req.body.unidade_medida).trim() : atual.unidade_medida;
     const estoqueMinimo =
@@ -336,13 +353,25 @@ async function atualizarItem(req, res) {
         codigo = ?,
         nome = ?,
         descricao = ?,
+        imagem_url = ?,
         unidade_medida = ?,
         estoque_minimo = ?,
         estoque_maximo = ?,
         ativo = ?
       WHERE id_item = ?
       `,
-      [idCategoria, codigo, nome, descricao, unidadeMedida, estoqueMinimo, estoqueMaximo, ativo, idItem]
+      [
+        idCategoria,
+        codigo,
+        nome,
+        descricao,
+        imagemUrl,
+        unidadeMedida,
+        estoqueMinimo,
+        estoqueMaximo,
+        ativo,
+        idItem
+      ]
     );
 
     await registrarLog(
