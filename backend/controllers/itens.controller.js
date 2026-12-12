@@ -163,7 +163,7 @@ async function criarItem(req, res) {
 
   try {
     const [existenteRows] = await pool.query(
-      `SELECT id_item, ativo FROM item WHERE LOWER(codigo) = LOWER(?) LIMIT 1`,
+      `SELECT id_item, ativo, imagem_url FROM item WHERE LOWER(codigo) = LOWER(?) LIMIT 1`,
       [codigoLimpo]
     );
 
@@ -173,6 +173,9 @@ async function criarItem(req, res) {
       }
 
       const idReativado = existenteRows[0].id_item;
+      const imagemParaReativar =
+        imagemLimpa !== null ? imagemLimpa : existenteRows[0].imagem_url || null;
+
       await pool.query(
         `
         UPDATE item
@@ -193,7 +196,7 @@ async function criarItem(req, res) {
           codigoLimpo,
           nomeLimpo,
           descricaoLimpa,
-          imagemLimpa,
+          imagemParaReativar,
           unidadeLimpa,
           minVal,
           maxVal,
@@ -417,7 +420,7 @@ async function atualizarItem(req, res) {
   }
 }
 
-// Desativa o item via soft delete e registra log
+// Desativa o item via soft delete, zera o saldo ativo via movimentação e registra log
 async function removerItem(req, res) {
   const idItem = Number(req.params.id);
   if (!Number.isInteger(idItem) || idItem <= 0) {
@@ -435,17 +438,44 @@ async function removerItem(req, res) {
       return res.status(404).json({ erro: 'Item não encontrado.' });
     }
 
+    const [saldoRows] = await pool.query(
+      `
+      SELECT
+        COALESCE(SUM(CASE WHEN tipo_movimentacao = 'ENTRADA' THEN quantidade ELSE -quantidade END), 0) AS saldo_atual
+      FROM movimentacao
+      WHERE id_item = ?
+      `,
+      [idItem]
+    );
+
+    const saldoAtual = Number(saldoRows[0]?.saldo_atual ?? 0);
+
+    if (saldoAtual !== 0) {
+      const tipoCompensacao = saldoAtual > 0 ? 'SAIDA' : 'ENTRADA';
+      const qtdCompensacao = Math.abs(saldoAtual);
+
+      await pool.query(
+        `
+        INSERT INTO movimentacao
+          (id_item, tipo_movimentacao, motivo, quantidade, observacao)
+        VALUES (?, ?, 'TRANSFERENCIA', ?, 'Saldo zerado na exclusão do item')
+        `,
+        [idItem, tipoCompensacao, qtdCompensacao]
+      );
+    }
+
     await pool.query(`UPDATE item SET ativo = FALSE WHERE id_item = ?`, [idItem]);
 
     await registrarLog(
       resolverIdUsuario(req),
       'EXCLUIR_ITEM',
-      `Item desativado (soft delete): ID ${idItem} (${itemEncontrado.codigo} - ${itemEncontrado.nome})`
+      `Item desativado (soft delete) e estoque zerado: ID ${idItem} (${itemEncontrado.codigo} - ${itemEncontrado.nome})`
     );
 
     return res.json({
-      mensagem: 'Item removido (desativado) com sucesso.',
-      id_item: idItem
+      mensagem: 'Item removido (desativado) e estoque zerado com sucesso.',
+      id_item: idItem,
+      saldo_atual: 0
     });
   } catch (err) {
     console.error('Erro no itens.controller.removerItem:', err);

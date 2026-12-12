@@ -193,13 +193,60 @@
   white-space: nowrap;
 }
 
+/* Indicadores de estoque minimo / proximo / excedente na tabela */
+.wire-qtd-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.wire-estoque-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+
+.wire-table tbody tr.wire-row-excedente td,
+.wire-table tbody tr.wire-row-abaixo-minimo td {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.wire-estoque-excedente,
+.wire-estoque-minimo-critico {
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fca5a5;
+}
+
+.wire-table tbody tr.wire-row-proximo-minimo td {
+  background: #fefce8;
+  color: #854d0e;
+}
+
+.wire-estoque-proximo-minimo {
+  background: #fef08a;
+  color: #a16207;
+  border: 1px solid #facc15;
+}
+
 .wire-table tbody tr:hover td {
   background: #ffedd5;
 }
 
 .wire-table tbody tr.wire-row-ativa td {
-  background: #f79646;
-  color: #111827;
+  background: #f79646 !important;
+  color: #111827 !important;
   font-weight: 600;
 }
 

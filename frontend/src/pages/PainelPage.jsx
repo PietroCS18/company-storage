@@ -43,6 +43,55 @@ const MOVIMENTACAO_INICIAL = {
   cliente_telefone: '',
 };
 
+// Avalia status de estoque para destaque visual e aviso na tabela/movimentacao
+function avaliarStatusEstoque(saldoAtual, estoqueMinimo, estoqueMaximo) {
+  const saldo = Number(saldoAtual ?? 0);
+  const minimo = Number(estoqueMinimo ?? 0);
+  const maximo = Number(estoqueMaximo ?? 0);
+
+  if (maximo > 0 && saldo > maximo) {
+    return {
+      codigo: 'EXCEDENTE',
+      simbolo: '↑',
+      tooltip: 'Item com estoque excedente',
+      rowClass: 'wire-row-excedente',
+      badgeClass: 'wire-estoque-excedente',
+    };
+  }
+
+  if (minimo > 0 && saldo < minimo) {
+    return {
+      codigo: 'ABAIXO_MINIMO',
+      simbolo: '↓',
+      tooltip: 'Item abaixo do estoque mínimo cadastrado',
+      rowClass: 'wire-row-abaixo-minimo',
+      badgeClass: 'wire-estoque-minimo-critico',
+    };
+  }
+
+  if (minimo > 0) {
+    const margemPercentual = minimo * 0.15;
+    const limiteProximo = minimo + Math.max(margemPercentual, 2);
+    if (saldo <= limiteProximo) {
+      return {
+        codigo: 'PROXIMO_MINIMO',
+        simbolo: '!',
+        tooltip: 'Produto próximo de estoque mínimo',
+        rowClass: 'wire-row-proximo-minimo',
+        badgeClass: 'wire-estoque-proximo-minimo',
+      };
+    }
+  }
+
+  return {
+    codigo: 'NORMAL',
+    simbolo: '',
+    tooltip: '',
+    rowClass: '',
+    badgeClass: '',
+  };
+}
+
 // Aplica máscara e limite de dígitos para CPF (11) ou CNPJ (14)
 function formatarDocumentoCliente(valor, tipoCliente) {
   const digitos = String(valor || '').replace(/\D/g, '');
@@ -137,6 +186,7 @@ export default function PainelPage() {
 
   const [itemMovimentando, setItemMovimentando] = useState(null);
   const [formMov, setFormMov] = useState(MOVIMENTACAO_INICIAL);
+  const [avisoMovimentacao, setAvisoMovimentacao] = useState(null);
   const [salvandoMov, setSalvandoMov] = useState(false);
 
   const [itemParaApagar, setItemParaApagar] = useState(null);
@@ -332,12 +382,14 @@ export default function PainelPage() {
     if (!item) return;
     setErro('');
     setMensagem('');
+    setAvisoMovimentacao(null);
     setItemMovimentando(item);
     setFormMov(MOVIMENTACAO_INICIAL);
   }
 
   function fecharModalMovimentacao() {
     if (salvandoMov) return;
+    setAvisoMovimentacao(null);
     setItemMovimentando(null);
     setFormMov(MOVIMENTACAO_INICIAL);
   }
@@ -345,6 +397,7 @@ export default function PainelPage() {
   // Atualiza campos da movimentação aplicando formatação e limite em CPF/CNPJ e telefone
   function handleChangeMov(e) {
     const { name, value } = e.target;
+    setAvisoMovimentacao(null);
     setFormMov((prev) => {
       const atualizado = { ...prev, [name]: value };
 
@@ -374,33 +427,11 @@ export default function PainelPage() {
     });
   }
 
-  async function handleSalvarMovimentacao(e) {
-    e.preventDefault();
-    if (!itemMovimentando) return;
-
+  // Envia o payload de movimentação já validado/confirmado para o back-end
+  async function executarMovimentacaoApi(payload, saldoProjetado) {
     setErro('');
     setMensagem('');
     setSalvandoMov(true);
-
-    const exigirCliente =
-      formMov.tipo_movimentacao === 'SAIDA' && Boolean(formMov.tipo_cliente);
-
-    const payload = {
-      id_item: itemMovimentando.id_item,
-      tipo_movimentacao: formMov.tipo_movimentacao,
-      motivo: formMov.motivo,
-      quantidade: Number(formMov.quantidade),
-      observacao: formMov.observacao.trim() || null,
-      ...(exigirCliente
-        ? {
-            tipo_cliente: formMov.tipo_cliente,
-            cliente_nome_razao: formMov.cliente_nome_razao.trim(),
-            cliente_documento: formMov.cliente_documento.trim(),
-            cliente_email: formMov.cliente_email.trim(),
-            cliente_telefone: formMov.cliente_telefone.trim(),
-          }
-        : {}),
-    };
 
     try {
       const resposta = await fetch(API_MOVIMENTACOES, {
@@ -419,13 +450,26 @@ export default function PainelPage() {
         return;
       }
 
-      const resumoSaldo =
-        dados.saldo_atual !== undefined ? ` Saldo atual: ${dados.saldo_atual}.` : '';
-      const alertaTexto = dados.alerta ? ` (${dados.alerta})` : '';
+      const saldoFinal =
+        dados.saldo_atual !== undefined ? Number(dados.saldo_atual) : saldoProjetado;
+
+      const statusPosMov = avaliarStatusEstoque(
+        saldoFinal,
+        itemMovimentando?.estoque_minimo,
+        itemMovimentando?.estoque_maximo
+      );
+
+      const resumoSaldo = ` Saldo atual: ${saldoFinal}.`;
+      const alertaEstoque = statusPosMov.tooltip
+        ? ` — Alerta: ${statusPosMov.tooltip}.`
+        : dados.alerta
+          ? ` (${dados.alerta})`
+          : '';
 
       setMensagem(
-        `${dados.message || dados.mensagem || 'Movimentação registrada com sucesso.'}${resumoSaldo}${alertaTexto}`
+        `${dados.message || dados.mensagem || 'Movimentação registrada com sucesso.'}${resumoSaldo}${alertaEstoque}`
       );
+      setAvisoMovimentacao(null);
       setItemMovimentando(null);
       setFormMov(MOVIMENTACAO_INICIAL);
       await carregarItens(busca);
@@ -434,6 +478,73 @@ export default function PainelPage() {
     } finally {
       setSalvandoMov(false);
     }
+  }
+
+  // Verifica limites de estoque máximo/mínimo antes de registrar a movimentação
+  async function handleSalvarMovimentacao(e) {
+    e.preventDefault();
+    if (!itemMovimentando) return;
+
+    const exigirCliente =
+      formMov.tipo_movimentacao === 'SAIDA' && Boolean(formMov.tipo_cliente);
+
+    const qtd = Number(formMov.quantidade);
+    const payload = {
+      id_item: itemMovimentando.id_item,
+      tipo_movimentacao: formMov.tipo_movimentacao,
+      motivo: formMov.motivo,
+      quantidade: qtd,
+      observacao: formMov.observacao.trim() || null,
+      ...(exigirCliente
+        ? {
+            tipo_cliente: formMov.tipo_cliente,
+            cliente_nome_razao: formMov.cliente_nome_razao.trim(),
+            cliente_documento: formMov.cliente_documento.trim(),
+            cliente_email: formMov.cliente_email.trim(),
+            cliente_telefone: formMov.cliente_telefone.trim(),
+          }
+        : {}),
+    };
+
+    const saldoAtual = Number(itemMovimentando.saldo_atual ?? 0);
+    const estoqueMax = Number(itemMovimentando.estoque_maximo ?? 0);
+    const estoqueMin = Number(itemMovimentando.estoque_minimo ?? 0);
+    const unidade = normalizarUnidadeValor(itemMovimentando.unidade_medida);
+
+    const saldoProjetado =
+      formMov.tipo_movimentacao === 'ENTRADA'
+        ? saldoAtual + qtd
+        : saldoAtual - qtd;
+
+    if (
+      formMov.tipo_movimentacao === 'ENTRADA' &&
+      estoqueMax > 0 &&
+      saldoProjetado > estoqueMax
+    ) {
+      setAvisoMovimentacao({
+        titulo: 'Atenção: Estoque máximo excedido',
+        mensagem: `Com essa entrada, o saldo irá de ${saldoAtual} ${unidade} para ${saldoProjetado} ${unidade}, ultrapassando o estoque máximo de ${estoqueMax} ${unidade}. Deseja continuar com essa movimentação mesmo assim?`,
+        payload,
+        saldoProjetado,
+      });
+      return;
+    }
+
+    if (
+      formMov.tipo_movimentacao === 'SAIDA' &&
+      estoqueMin > 0 &&
+      saldoProjetado < estoqueMin
+    ) {
+      setAvisoMovimentacao({
+        titulo: 'Atenção: Abaixo do estoque mínimo',
+        mensagem: `Com essa saída, o saldo irá de ${saldoAtual} ${unidade} para ${saldoProjetado} ${unidade}, ficando abaixo do estoque mínimo de ${estoqueMin} ${unidade}. Deseja continuar com essa movimentação mesmo assim?`,
+        payload,
+        saldoProjetado,
+      });
+      return;
+    }
+
+    await executarMovimentacaoApi(payload, saldoProjetado);
   }
 
   function solicitarConfirmacaoApagar(item) {
@@ -593,18 +704,43 @@ export default function PainelPage() {
                   itens.map((item) => {
                     const selecionado = item.id_item === itemSelecionado?.id_item;
                     const qtd = Number(item.saldo_atual ?? 0);
+                    const statusEstoque = avaliarStatusEstoque(
+                      qtd,
+                      item.estoque_minimo,
+                      item.estoque_maximo
+                    );
+
+                    const classesLinha = [
+                      statusEstoque.rowClass,
+                      selecionado ? 'wire-row-ativa' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ');
 
                     return (
                       <tr
                         key={item.id_item}
-                        className={selecionado ? 'wire-row-ativa' : ''}
+                        className={classesLinha}
                         onClick={() => setItemSelecionadoId(item.id_item)}
                       >
                         <td className="wire-td-item">{item.nome}</td>
                         <td className="wire-td-codigo">{item.codigo}</td>
                         <td>{formatarDataHora(item.data_cadastro)}</td>
                         <td>
-                          {qtd} {normalizarUnidadeValor(item.unidade_medida)}
+                          <span className="wire-qtd-cell">
+                            <span>
+                              {qtd} {normalizarUnidadeValor(item.unidade_medida)}
+                            </span>
+                            {statusEstoque.simbolo && (
+                              <span
+                                className={`wire-estoque-badge ${statusEstoque.badgeClass}`}
+                                title={statusEstoque.tooltip}
+                                aria-label={statusEstoque.tooltip}
+                              >
+                                {statusEstoque.simbolo}
+                              </span>
+                            )}
+                          </span>
                         </td>
                       </tr>
                     );
@@ -932,6 +1068,10 @@ export default function PainelPage() {
                 {Number(itemMovimentando.saldo_atual ?? 0)}{' '}
                 {normalizarUnidadeValor(itemMovimentando.unidade_medida)}
               </strong>
+              {' · '}
+              Mín.: <strong>{Number(itemMovimentando.estoque_minimo ?? 0)}</strong>
+              {' · '}
+              Máx.: <strong>{Number(itemMovimentando.estoque_maximo ?? 0)}</strong>
             </p>
 
             <form onSubmit={handleSalvarMovimentacao} className="wire-modal-form">
@@ -1064,23 +1204,56 @@ export default function PainelPage() {
                 />
               </label>
 
-              <div className="wire-modal-actions">
-                <button
-                  type="button"
-                  className="wire-btn-cancelar"
-                  onClick={fecharModalMovimentacao}
-                  disabled={salvandoMov}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="wire-btn-salvar"
-                  disabled={salvandoMov}
-                >
-                  {salvandoMov ? 'Registrando...' : 'Confirmar Movimentação'}
-                </button>
-              </div>
+              {/* Aviso de limite de estoque máximo ou mínimo antes de confirmar a movimentação */}
+              {avisoMovimentacao && (
+                <div className="wire-confirm-resumo">
+                  <strong>{avisoMovimentacao.titulo}</strong>
+                  <p className="wire-confirm-aviso">{avisoMovimentacao.mensagem}</p>
+                  <div className="wire-modal-actions">
+                    <button
+                      type="button"
+                      className="wire-btn-cancelar"
+                      onClick={() => setAvisoMovimentacao(null)}
+                      disabled={salvandoMov}
+                    >
+                      Revisar quantidade
+                    </button>
+                    <button
+                      type="button"
+                      className="wire-btn-salvar"
+                      onClick={() =>
+                        executarMovimentacaoApi(
+                          avisoMovimentacao.payload,
+                          avisoMovimentacao.saldoProjetado
+                        )
+                      }
+                      disabled={salvandoMov}
+                    >
+                      {salvandoMov ? 'Registrando...' : 'Continuar mesmo assim'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!avisoMovimentacao && (
+                <div className="wire-modal-actions">
+                  <button
+                    type="button"
+                    className="wire-btn-cancelar"
+                    onClick={fecharModalMovimentacao}
+                    disabled={salvandoMov}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="wire-btn-salvar"
+                    disabled={salvandoMov}
+                  >
+                    {salvandoMov ? 'Registrando...' : 'Confirmar Movimentação'}
+                  </button>
+                </div>
+              )}
             </form>
           </div>
         </div>
